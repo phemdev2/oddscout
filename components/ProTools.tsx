@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { Calculator, Scale, AlertCircle, RefreshCcw, ChevronDown } from 'lucide-react';
+import { Calculator, Scale, AlertCircle, RefreshCcw, ChevronDown, CheckCircle } from 'lucide-react';
 import { Prediction, MatchData } from '../types';
 
 interface ProToolsProps {
@@ -105,6 +105,13 @@ const KellyCalculator: React.FC<KellyCalculatorProps> = ({ predictions, matches 
       }
   };
 
+  // Filter predictions to only show those with Positive Expected Value (Edge)
+  // EV = (Odds * Probability%) - 100 > 0
+  const fittingPredictions = predictions.filter(p => {
+      const ev = (p.estimatedOdds * (p.confidenceScore / 100)) - 1;
+      return ev > 0;
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex items-start gap-4 mb-6 p-4 bg-blue-900/20 border border-blue-500/20 rounded-lg">
@@ -123,26 +130,39 @@ const KellyCalculator: React.FC<KellyCalculatorProps> = ({ predictions, matches 
           {/* AI Match Selector */}
           {predictions.length > 0 && (
               <div className="bg-slate-800/50 p-3 rounded-xl border border-slate-700/50">
-                  <label className="block text-xs font-bold text-emerald-400 uppercase mb-2 flex items-center gap-1">
-                      <ChevronDown className="w-3 h-3" />
-                      Auto-Fill from AI Picks
-                  </label>
+                  <div className="flex justify-between items-center mb-2">
+                      <label className="text-xs font-bold text-emerald-400 uppercase flex items-center gap-1">
+                          <CheckCircle className="w-3 h-3" />
+                          Recommended Value Picks
+                      </label>
+                      <span className="text-[10px] text-slate-500 bg-slate-900 px-2 py-0.5 rounded">
+                          {fittingPredictions.length} High Edge Bets Found
+                      </span>
+                  </div>
                   <select 
                     value={selectedPredictionId}
                     onChange={handlePredictionSelect}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm text-white outline-none focus:border-emerald-500"
                   >
-                      <option value="">-- Select a recommended bet --</option>
-                      {predictions.map((p, idx) => {
+                      <option value="">-- Select a game that fits (Positive EV) --</option>
+                      {fittingPredictions.map((p, idx) => {
                           const match = matches.find(m => m.id === p.matchId);
                           const label = match ? `${match.homeTeam} vs ${match.awayTeam}` : p.matchId;
+                          const ev = ((p.estimatedOdds * (p.confidenceScore / 100)) - 1) * 100;
+                          
                           return (
                               <option key={idx} value={`${p.matchId}|${p.selection}`}>
-                                  {label} : {p.selection} (@{p.estimatedOdds})
+                                  {label}: {p.selection} (@{p.estimatedOdds}) - Edge: +{ev.toFixed(1)}%
                               </option>
                           );
                       })}
+                      {fittingPredictions.length === 0 && (
+                          <option disabled>No positive value bets detected currently.</option>
+                      )}
                   </select>
+                  <p className="text-[10px] text-slate-500 mt-2">
+                    Note: Only showing bets where Probability * Odds > 1 (Positive Edge).
+                  </p>
               </div>
           )}
 

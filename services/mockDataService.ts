@@ -4,7 +4,16 @@ import { MatchData, SportType } from '../types';
 
 export const fetchUpcomingMatches = async (): Promise<{ matches: MatchData[], sources: {title: string, uri: string}[] }> => {
   // Initialize inside function to prevent crash on load if key is missing
-  const apiKey = process.env.API_KEY;
+  // Safely access process.env
+  let apiKey: string | undefined;
+  try {
+    if (typeof process !== 'undefined' && process.env) {
+        apiKey = process.env.API_KEY;
+    }
+  } catch (e) {
+    console.warn("Env not supported");
+  }
+
   if (!apiKey) {
       throw new Error("API Key is missing. Please check your environment variables.");
   }

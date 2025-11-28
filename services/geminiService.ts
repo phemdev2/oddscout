@@ -4,7 +4,15 @@ import { MatchData, ScoutReport, BetType } from '../types';
 
 // Helper to create the AI instance
 const getAIClient = () => {
-  const apiKey = process.env.API_KEY;
+  let apiKey: string | undefined;
+  try {
+    if (typeof process !== 'undefined' && process.env) {
+        apiKey = process.env.API_KEY;
+    }
+  } catch (e) {
+    console.warn("Env not supported");
+  }
+
   if (!apiKey) {
     throw new Error("API Key is missing. Please provide a valid API key.");
   }
