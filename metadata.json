@@ -1,0 +1,5 @@
+{
+  "name": "BetScout AI",
+  "description": "A professional AI-driven sports betting assistant that scouts upcoming matches, identifies value bets, and provides high-confidence predictions using Gemini 2.5 reasoning.",
+  "requestFramePermissions": []
+}
