@@ -1,10 +1,15 @@
+
 import { GoogleGenAI } from "@google/genai";
 import { MatchData, SportType } from '../types';
 
-// Initialize Gemini Client
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-
 export const fetchUpcomingMatches = async (): Promise<{ matches: MatchData[], sources: {title: string, uri: string}[] }> => {
+  // Initialize inside function to prevent crash on load if key is missing
+  const apiKey = process.env.API_KEY;
+  if (!apiKey) {
+      throw new Error("API Key is missing. Please check your environment variables.");
+  }
+  const ai = new GoogleGenAI({ apiKey });
+
   const now = new Date();
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);

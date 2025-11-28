@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState, useCallback } from 'react';
 import Header from './components/Header';
 import MatchCard from './components/MatchCard';
@@ -10,8 +11,8 @@ import { analyzeMatchesWithGemini } from './services/geminiService';
 import { saveScoutSessionToHistory, getHistory, getHistoryStats, clearHistory } from './services/historyService';
 import { MatchData, ScoutReport, Prediction, HistoryRecord, BetOutcome } from './types';
 import { useAuth } from './contexts/AuthContext';
-import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Area, AreaChart } from 'recharts';
-import { Loader2, RefreshCw, Search, BrainCircuit, Globe, ExternalLink, History, BookOpen, Settings, Shield, Trophy, FileText, Download, Save, FileJson, Ticket, CheckCircle2, ArrowRight, CalendarDays, Sunrise, TrendingUp, TrendingDown, Wallet, Trash2, Zap, Flame, AlertTriangle, Cloud, CloudOff } from 'lucide-react';
+import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer, Area, AreaChart, CartesianGrid, Tooltip as RechartsTooltip, YAxis, XAxis } from 'recharts';
+import { Loader2, RefreshCw, Search, BrainCircuit, Globe, ExternalLink, History, BookOpen, Settings, Shield, Trophy, FileText, Download, FileJson, Ticket, ArrowRight, Sunrise, TrendingUp, TrendingDown, Trash2, Zap, Flame, AlertTriangle, Cloud, CloudOff, Save, Key, CheckCircle2 } from 'lucide-react';
 
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState('scout');
@@ -22,7 +23,7 @@ const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   
   // Auth Integration
-  const { user, loading: authLoading } = useAuth();
+  const { user, isConfigured } = useAuth();
   
   // Modal State
   const [selectedMatchForAnalysis, setSelectedMatchForAnalysis] = useState<MatchData | null>(null);
@@ -34,6 +35,9 @@ const App: React.FC = () => {
   // Bet Slip State
   const [betSlip, setBetSlip] = useState<Prediction[]>([]);
   const [isBetSlipOpen, setIsBetSlipOpen] = useState(false);
+
+  // Settings State
+  const [firebaseConfigInput, setFirebaseConfigInput] = useState('');
 
   const runScoutProcess = useCallback(async () => {
     try {
@@ -88,9 +92,6 @@ const App: React.FC = () => {
 
   // Initial Scout (Only runs once on mount)
   useEffect(() => {
-    // We only run this once, effectively. 
-    // If we put it in a dependency on 'user', it re-runs scout every login/logout which might be annoying/expensive.
-    // Keeping it separate for now.
     runScoutProcess();
   }, []); 
 
@@ -146,6 +147,16 @@ const App: React.FC = () => {
     ];
     return allPredictions.find(p => p.matchId === matchId);
   }
+  
+  // Aggregate all predictions for ProTools
+  const allScoutPredictions = scoutReport ? [
+    ...scoutReport.quickPick3,
+    ...scoutReport.sureBets,
+    ...scoutReport.valueBets,
+    ...scoutReport.tenOddsAccumulator,
+    ...scoutReport.nextDayBets,
+    ...scoutReport.liveUnderdogs
+  ] : [];
 
   const downloadFile = (content: string, filename: string, type: string = 'text/plain') => {
     const blob = new Blob([content], { type });
@@ -203,6 +214,22 @@ const App: React.FC = () => {
     downloadFile(JSON.stringify(record, null, 2), `BetScout_Record_${Date.now()}.json`, 'application/json');
   };
 
+  const handleSaveFirebaseConfig = () => {
+    try {
+      const config = JSON.parse(firebaseConfigInput);
+      localStorage.setItem('betscout_firebase_config', JSON.stringify(config));
+      alert("Configuration saved! Reloading...");
+      window.location.reload();
+    } catch (e) {
+      alert("Invalid JSON format. Please check your config.");
+    }
+  };
+
+  const handleClearFirebaseConfig = () => {
+    localStorage.removeItem('betscout_firebase_config');
+    alert("Configuration cleared. Reloading...");
+    window.location.reload();
+  };
 
   const chartData = scoutReport ? [
     { subject: 'Safety', A: 85, fullMark: 100 },
@@ -503,19 +530,76 @@ const App: React.FC = () => {
   );
 
   const renderSettingsView = () => (
-    <div className="max-w-2xl mx-auto animate-in fade-in duration-500">
-      <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+    <div className="max-w-2xl mx-auto animate-in fade-in duration-500 pb-32">
+      <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden mb-6">
         <div className="p-6 border-b border-slate-800"><h3 className="text-lg font-bold text-white flex items-center gap-2"><Settings className="w-5 h-5 text-slate-400" /> Preferences</h3></div>
         <div className="p-6 space-y-6">
            <div className="flex items-center justify-between"><div><p className="text-white font-medium">Risk Profile</p><p className="text-xs text-slate-500">Adjust AI strictness for predictions</p></div><select className="bg-slate-800 border border-slate-700 text-white text-sm rounded-lg p-2.5 outline-none focus:border-emerald-500"><option>Conservative (Safe)</option><option>Balanced</option><option>Aggressive (Value)</option></select></div>
            <div className="flex items-center justify-between"><div><p className="text-white font-medium">Odds Format</p><p className="text-xs text-slate-500">Display odds in your preferred style</p></div><div className="flex bg-slate-800 rounded-lg p-1"><button className="px-3 py-1 bg-slate-700 rounded text-xs text-white shadow">Decimal</button><button className="px-3 py-1 text-xs text-slate-400 hover:text-white">Fractional</button></div></div>
-           {user && (
+           {user ? (
                <div className="p-4 bg-emerald-900/10 border border-emerald-500/20 rounded-lg">
-                   <p className="text-sm text-emerald-400 font-medium">Cloud Sync Active</p>
+                   <p className="text-sm text-emerald-400 font-medium flex items-center gap-2"><Cloud className="w-4 h-4"/> Cloud Sync Active</p>
                    <p className="text-xs text-slate-500 mt-1">Logged in as {user.email}</p>
                </div>
+           ) : (
+               <div className="p-4 bg-slate-800 border border-slate-700 rounded-lg">
+                   <p className="text-sm text-slate-300 font-medium flex items-center gap-2"><CloudOff className="w-4 h-4"/> Local Storage Mode</p>
+                   <p className="text-xs text-slate-500 mt-1">Sign in to sync your betting history.</p>
+               </div>
            )}
-           <p className="text-xs text-slate-500 text-center pt-4">Version 2.0.0 Pro • Powered by Gemini 2.5</p>
+        </div>
+      </div>
+
+      <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        <div className="p-6 border-b border-slate-800 bg-slate-950/30">
+            <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                <Key className="w-5 h-5 text-orange-400" /> 
+                Firebase Configuration
+            </h3>
+            <p className="text-xs text-slate-500 mt-1">Required for Google Sign-In & Cloud Sync</p>
+        </div>
+        <div className="p-6">
+            {!isConfigured ? (
+                <div className="space-y-4">
+                    <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm flex gap-2">
+                        <AlertTriangle className="w-5 h-5 shrink-0" />
+                        <div>
+                            <p className="font-bold">Missing Configuration</p>
+                            <p className="text-xs mt-1">The app cannot connect to Firebase. Please paste your JSON config below.</p>
+                        </div>
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-slate-400 mb-2">Config JSON</label>
+                        <textarea 
+                            rows={6}
+                            value={firebaseConfigInput}
+                            onChange={(e) => setFirebaseConfigInput(e.target.value)}
+                            placeholder='{ "apiKey": "AIza...", "authDomain": "..." }'
+                            className="w-full bg-slate-950 text-slate-200 text-xs font-mono rounded-lg border border-slate-700 p-3 focus:border-emerald-500 outline-none"
+                        />
+                    </div>
+                    <button 
+                        onClick={handleSaveFirebaseConfig}
+                        className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-lg font-bold transition-colors"
+                    >
+                        <Save className="w-4 h-4" /> Save Configuration
+                    </button>
+                    <p className="text-[10px] text-slate-500 text-center">Config is saved to your browser's Local Storage.</p>
+                </div>
+            ) : (
+                <div className="space-y-4">
+                     <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-emerald-400 text-sm flex gap-2 items-center">
+                        <CheckCircle2 className="w-5 h-5" />
+                        <span className="font-bold">Firebase is configured and running.</span>
+                     </div>
+                     <button 
+                        onClick={handleClearFirebaseConfig}
+                        className="text-red-400 text-xs hover:underline flex items-center gap-1 mx-auto"
+                     >
+                        <Trash2 className="w-3 h-3" /> Remove Configuration
+                     </button>
+                </div>
+            )}
         </div>
       </div>
     </div>
@@ -583,7 +667,7 @@ const App: React.FC = () => {
         {activeTab === 'ten-odds' && renderTenOddsView()}
         {activeTab === 'next-day' && renderNextDayView()}
         {activeTab === 'live-underdog' && renderLiveUnderdogView()}
-        {activeTab === 'tools' && <ProTools />}
+        {activeTab === 'tools' && <ProTools allPredictions={allScoutPredictions} matches={matches} />}
         {activeTab === 'history' && renderHistoryView()}
         {activeTab === 'strategies' && renderStrategiesView()}
         {activeTab === 'settings' && renderSettingsView()}

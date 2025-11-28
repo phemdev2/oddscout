@@ -1,8 +1,14 @@
 
 import React, { useState, useEffect } from 'react';
-import { Calculator, Scale, AlertCircle, RefreshCcw } from 'lucide-react';
+import { Calculator, Scale, AlertCircle, RefreshCcw, ChevronDown } from 'lucide-react';
+import { Prediction, MatchData } from '../types';
 
-const ProTools: React.FC = () => {
+interface ProToolsProps {
+  allPredictions?: Prediction[];
+  matches?: MatchData[];
+}
+
+const ProTools: React.FC<ProToolsProps> = ({ allPredictions = [], matches = [] }) => {
   const [activeTool, setActiveTool] = useState<'kelly' | 'hedging'>('kelly');
 
   return (
@@ -38,18 +44,28 @@ const ProTools: React.FC = () => {
       </div>
 
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 md:p-8 shadow-xl">
-        {activeTool === 'kelly' ? <KellyCalculator /> : <HedgingCalculator />}
+        {activeTool === 'kelly' ? (
+            <KellyCalculator predictions={allPredictions} matches={matches} />
+        ) : (
+            <HedgingCalculator />
+        )}
       </div>
     </div>
   );
 };
 
-const KellyCalculator: React.FC = () => {
+interface KellyCalculatorProps {
+    predictions: Prediction[];
+    matches: MatchData[];
+}
+
+const KellyCalculator: React.FC<KellyCalculatorProps> = ({ predictions, matches }) => {
   const [bankroll, setBankroll] = useState(10000);
   const [odds, setOdds] = useState(2.0);
   const [probability, setProbability] = useState(55);
   const [fraction, setFraction] = useState(1); // 1 = Full, 0.5 = Half
   const [result, setResult] = useState<{ percentage: number; amount: number } | null>(null);
+  const [selectedPredictionId, setSelectedPredictionId] = useState<string>("");
 
   useEffect(() => {
     // Kelly Formula: f* = (bp - q) / b
@@ -73,6 +89,22 @@ const KellyCalculator: React.FC = () => {
     });
   }, [bankroll, odds, probability, fraction]);
 
+  const handlePredictionSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
+      const predId = e.target.value;
+      setSelectedPredictionId(predId);
+      
+      // prediction ID in select is formatted as `matchId-selection` to be unique per match
+      const [mId, ...selParts] = predId.split('|');
+      const selectionStr = selParts.join('|');
+
+      const selected = predictions.find(p => p.matchId === mId && p.selection === selectionStr);
+      
+      if (selected) {
+          setOdds(selected.estimatedOdds);
+          setProbability(selected.confidenceScore);
+      }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-start gap-4 mb-6 p-4 bg-blue-900/20 border border-blue-500/20 rounded-lg">
@@ -87,6 +119,33 @@ const KellyCalculator: React.FC = () => {
 
       <div className="grid md:grid-cols-2 gap-8">
         <div className="space-y-4">
+          
+          {/* AI Match Selector */}
+          {predictions.length > 0 && (
+              <div className="bg-slate-800/50 p-3 rounded-xl border border-slate-700/50">
+                  <label className="block text-xs font-bold text-emerald-400 uppercase mb-2 flex items-center gap-1">
+                      <ChevronDown className="w-3 h-3" />
+                      Auto-Fill from AI Picks
+                  </label>
+                  <select 
+                    value={selectedPredictionId}
+                    onChange={handlePredictionSelect}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm text-white outline-none focus:border-emerald-500"
+                  >
+                      <option value="">-- Select a recommended bet --</option>
+                      {predictions.map((p, idx) => {
+                          const match = matches.find(m => m.id === p.matchId);
+                          const label = match ? `${match.homeTeam} vs ${match.awayTeam}` : p.matchId;
+                          return (
+                              <option key={idx} value={`${p.matchId}|${p.selection}`}>
+                                  {label} : {p.selection} (@{p.estimatedOdds})
+                              </option>
+                          );
+                      })}
+                  </select>
+              </div>
+          )}
+
           <div>
             <label className="block text-sm font-medium text-slate-400 mb-1">Total Bankroll (₦)</label>
             <input
@@ -102,7 +161,7 @@ const KellyCalculator: React.FC = () => {
               type="number"
               step="0.01"
               value={odds}
-              onChange={(e) => setOdds(Number(e.target.value))}
+              onChange={(e) => { setOdds(Number(e.target.value)); setSelectedPredictionId(""); }}
               className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white focus:border-blue-500 outline-none"
             />
           </div>
@@ -111,7 +170,7 @@ const KellyCalculator: React.FC = () => {
             <input
               type="number"
               value={probability}
-              onChange={(e) => setProbability(Number(e.target.value))}
+              onChange={(e) => { setProbability(Number(e.target.value)); setSelectedPredictionId(""); }}
               className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white focus:border-blue-500 outline-none"
             />
             <input 
@@ -166,15 +225,12 @@ const HedgingCalculator: React.FC = () => {
     const [backStake, setBackStake] = useState(1000);
     const [backOdds, setBackOdds] = useState(2.5);
     const [layOdds, setLayOdds] = useState(1.8);
-    const [hedgeType, setHedgeType] = useState<'standard' | 'bias'>('standard');
 
     const backReturn = backStake * backOdds;
-    const backProfit = backReturn - backStake;
     
     // Standard Hedge (Equal Profit)
     // Hedge Stake = Back Return / Lay Odds
     const layStake = backReturn / layOdds;
-    const layLiability = (layStake * layOdds) - layStake; // Not strictly needed for simple calc but good for exchange
     const profit = backReturn - backStake - layStake; // Actually for standard hedge: Return - Total Investment
     const totalStake = backStake + layStake;
 
